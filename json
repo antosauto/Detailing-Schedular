@@ -1,0 +1,93 @@
+{
+  "name": "detailing-scheduler",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "express": "^4.18.2",
+    "body-parser": "^1.20.2",
+    "twilio": "^4.10.0"
+  }
+}
+MGecea10bcc943eba979877e6a5e059472
+curl 'https://api.twilio.com/2010-04-01/Accounts/AC416166de3f901ba25603426643f5ef50/Messages.json' -X POST \
+--data-urlencode 'To=+16138823010' \
+--data-urlencode 'MessagingServiceSid=MGecea10bcc943eba979877e6a5e059472' \
+--data-urlencode 'Body=Ahoy 👋' \
+-u AC416166de3f901ba25603426643f5ef50:[AuthToken]
+6138823010
+const express = require('express');
+const bodyParser = require('body-parser');
+const fs = require('fs');
+
+const app = express();
+app.use(bodyParser.json());
+app.use(express.static('public'));
+
+// Store bookings in a tiny JSON file for now
+const bookingsFile = 'bookings.json';
+let bookings = [];
+if (fs.existsSync(bookingsFile)) {
+  bookings = JSON.parse(fs.readFileSync(bookingsFile));
+}
+
+// Only weekdays, 8am-5pm
+function isValidDay(date) {
+  const day = date.getDay();
+  const hour = date.getHours();
+  return day >= 1 && day <= 5 && hour >= 8 && hour <= 17;
+}
+
+app.post('/book', (req, res) => {
+  const { name, phone, date } = req.body;
+  const parsed = new Date(date);
+  
+  if (!isValidDay(parsed) || parsed < new Date()) {
+    return res.status(400).send('Invalid date. Only Monday to Friday, before 9 AM cutoff.');
+  }
+  
+  bookings.push({ name, phone, date: parsed.toISOString() });
+  fs.writeFileSync(bookingsFile, JSON.stringify(bookings, null, 2));
+  
+  res.send('Booked! See you before nine.');
+});
+
+app.get('/bookings', (req, res) => {
+  res.json(bookings);
+});
+
+app.listen(3000, () => console.log('Server up on port three thousand'));
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Detailing Book</title>
+</head>
+<body>
+  <h1>Book Your Slot</h1>
+  <input type="date" id="date" min="2026-02-07">
+  <input type="text" id="name" placeholder="Name">
+  <input type="tel" id="phone" placeholder="Phone">
+  <button onclick="book()">Book It</button>
+
+  <script>
+    async function book() {
+      const date = new Date(document.getElementById('date').value);
+      if (date.getDay() < 1 || date.getDay() > 5) {
+        alert('Only weekdays!');
+        return;
+      }
+      const res = await fetch('/book', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          name: document.getElementById('name').value,
+          phone: document.getElementById('phone').value,
+          date: date.toISOString()
+        })
+      });
+      const text = await res.text();
+      alert(text);
+    }
+  </script>
+</body>
+</html>
